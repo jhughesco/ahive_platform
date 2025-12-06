@@ -1,4 +1,4 @@
-# aHIve Platform
+# aHIVE Platform
 
 Distributed AI-powered automation platform with LLM integration.
 
