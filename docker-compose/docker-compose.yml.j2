@@ -1,0 +1,98 @@
+services:
+  vault:
+    image: hashicorp/vault:latest
+    container_name: {{ ahive_name }}_vault
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "ahive_root_token"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    volumes:
+      - {{ install_path }}/vault_data:/vault/data
+    command: vault server -dev -dev-root-token-id=ahive_root_token -dev-listen-address=0.0.0.0:8200
+
+  postgres:
+    image: postgres:15
+    container_name: {{ ahive_name }}_postgres
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      POSTGRES_DB: ahive_db
+      POSTGRES_USER: {{ postgres_user }}
+      POSTGRES_PASSWORD: "{{ postgres_password }}"
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - {{ install_path }}/postgres_data:/var/lib/postgresql/data
+
+  pgladmin:
+    image: dpage/pgadmin4:latest
+    container_name: {{ ahive_name }}_pgladmin
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: {{ pgladmin_email }}
+      PGLADMIN_DEFAULT_PASSWORD: "{{ pgladmin_password }}"
+      PGLADMIN_LISTEN_PORT: 8080
+    volumes:
+      - {{ install_path }}/pgladmin_data:/var/lib/pgladmin
+    depends_on:
+      - postgres
+
+  kong:
+    image: kong:latest
+    container_name: {{ ahive_name }}_kong
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: "/kong/declarative/kong.yml"
+      KONG_PROXY_ACCESS_LOG: "/dev/stdout"
+      KONG_ADMIN_ACCESS_LOG: "/dev/stdout"
+      KONG_PROXY_ERROR_LOG: "/dev/stderr"
+      KONG_ADMIN_ERROR_LOG: "/dev/stderr"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+    volumes:
+      - {{ install_path }}/kong_data:/kong/declarative
+    depends_on:
+      - vault
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: {{ ahive_name }}_ollama
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      OLLAMA_HOST: "0.0.0.0:11434"
+      OLLAMA_ORIGINS: "*"
+    volumes:
+      - {{ install_path }}/ollama_data:/root/.ollama
+    tmpfs:
+      - /tmp
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: {{ ahive_name }}_webui
+    restart: unless-stopped
+    network_mode: "host"
+    environment:
+      OLLAMA_BASE_URL: "http://localhost:11434"
+      WEBUI_SECRET_KEY: "{{ webui_secret_key }}"
+      PORT: 3000
+    volumes:
+      - {{ install_path }}/webui_data:/app/backend/data
+    depends_on:
+      - ollama
+
+  model-manager:
+    image: alpine:latest
+    container_name: {{ ahive_name }}_model_mgr
+    restart: unless-stopped
+    network_mode: "host"
+    volumes:
+      - {{ install_path }}/ollama_data:/ollama_data
+      - {{ install_path }}/scripts:/scripts
+    working_dir: /scripts
+    command: tail -f /dev/null
+    depends_on:
+      - ollama
